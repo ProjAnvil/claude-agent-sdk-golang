@@ -6,8 +6,14 @@ import (
 	"testing"
 )
 
-// coverageFlagValue returns the token following flag in args.
+// coverageFlagValue returns the value of flag in args, in either the
+// "--flag=value" or the "--flag" then value form.
 func coverageFlagValue(args []string, flag string) (string, bool) {
+	for _, a := range args {
+		if strings.HasPrefix(a, flag+"=") {
+			return strings.TrimPrefix(a, flag+"="), true
+		}
+	}
 	for i, a := range args {
 		if a == flag && i+1 < len(args) {
 			return args[i+1], true

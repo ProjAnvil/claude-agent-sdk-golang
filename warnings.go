@@ -46,6 +46,14 @@ func wholeToolAllowed(entry string) (tool string, ok bool) {
 	return "", false
 }
 
+// CanUseToolShadowedWarning is the advisory raised when CanUseTool is set
+// but other permission options auto-approve calls before the callback runs.
+// It mirrors Python's CanUseToolShadowedWarning category. Set
+// ClaudeAgentOptions.WarningCallback to receive or suppress it.
+type CanUseToolShadowedWarning struct {
+	Message string
+}
+
 // canUseToolShadowedMessage returns the advisory text describing how
 // can_use_tool is shadowed by the given options, or "" when nothing shadows
 // it. Mirrors Python SDK #1081's _get_can_use_tool_shadowed_warning.
@@ -84,9 +92,10 @@ func canUseToolShadowedMessage(permissionMode PermissionMode, allowedTools []str
 		"callback but are not visible here.", strings.Join(shadowed, ", "))
 }
 
-// warnIfCanUseToolShadowed emits a single advisory slog warning when the
-// caller's CanUseTool callback is set alongside options that visibly shadow
-// it. No-op when CanUseTool is nil or nothing shadows it.
+// warnIfCanUseToolShadowed emits a single advisory when the caller's
+// CanUseTool callback is set alongside options that visibly shadow it. The
+// advisory goes to WarningCallback when set, otherwise to slog. No-op when
+// CanUseTool is nil or nothing shadows it.
 //
 // skills="all" makes the transport append a bare "Skill" to the effective
 // allowed_tools (see applySkillsDefaults in subprocess.go), so it shadows the
@@ -108,6 +117,10 @@ func warnIfCanUseToolShadowed(opts *ClaudeAgentOptions) {
 	}
 
 	if msg := canUseToolShadowedMessage(opts.PermissionMode, allowedTools); msg != "" {
+		if opts.WarningCallback != nil {
+			opts.WarningCallback(CanUseToolShadowedWarning{Message: msg})
+			return
+		}
 		slog.Warn("can_use_tool is shadowed by other permission options",
 			"message", msg)
 	}

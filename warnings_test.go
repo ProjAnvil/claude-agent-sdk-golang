@@ -200,3 +200,59 @@ func TestWarnIfCanUseToolShadowed_DoesNotMutateOptions(t *testing.T) {
 			before, len(opts.AllowedTools))
 	}
 }
+
+func TestWarnIfCanUseToolShadowed_WarningCallback(t *testing.T) {
+	buf := captureSlog(t)
+	var got []CanUseToolShadowedWarning
+	opts := &ClaudeAgentOptions{
+		CanUseTool:   noopCanUseTool,
+		AllowedTools: []string{"Read"},
+		WarningCallback: func(w CanUseToolShadowedWarning) {
+			got = append(got, w)
+		},
+	}
+	warnIfCanUseToolShadowed(opts)
+	if len(got) != 1 {
+		t.Fatalf("WarningCallback called %d times, want 1", len(got))
+	}
+	if !strings.Contains(got[0].Message, "Read") {
+		t.Errorf("warning message = %q, want tool name", got[0].Message)
+	}
+	if buf.Len() != 0 {
+		t.Errorf("callback must replace slog output, got: %s", buf.String())
+	}
+}
+
+func TestWarnIfCanUseToolShadowed_WarningCallbackSilentWhenNoShadow(t *testing.T) {
+	captureSlog(t)
+	called := false
+	warnIfCanUseToolShadowed(&ClaudeAgentOptions{
+		CanUseTool:      noopCanUseTool,
+		WarningCallback: func(CanUseToolShadowedWarning) { called = true },
+	})
+	if called {
+		t.Error("WarningCallback called when nothing shadows")
+	}
+}
+
+func TestConfigureCanUseToolWarningCallback(t *testing.T) {
+	captureSlog(t)
+	var got []CanUseToolShadowedWarning
+	opts := &ClaudeAgentOptions{
+		CanUseTool:     noopCanUseTool,
+		PermissionMode: PermissionModeBypassPermissions,
+		WarningCallback: func(w CanUseToolShadowedWarning) {
+			got = append(got, w)
+		},
+	}
+	configured, err := configureCanUseTool(opts)
+	if err != nil {
+		t.Fatalf("configureCanUseTool: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("WarningCallback called %d times, want 1", len(got))
+	}
+	if configured.WarningCallback == nil {
+		t.Error("configureCanUseTool dropped WarningCallback")
+	}
+}

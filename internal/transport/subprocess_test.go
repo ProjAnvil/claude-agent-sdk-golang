@@ -603,7 +603,7 @@ func TestTaskBudgetFlag(t *testing.T) {
 	cmd := transport.buildCommand(context.Background())
 
 	args := strings.Join(cmd.Args, " ")
-	if !strings.Contains(args, "--task-budget 1000") {
+	if !strings.Contains(args, "--task-budget=1000") {
 		t.Errorf("Expected --task-budget flag in args: %s", args)
 	}
 }
@@ -910,7 +910,7 @@ func TestBuildCommand_ThinkingDisplayForwarded(t *testing.T) {
 	}
 	cmd := tr.buildCommand(context.Background())
 	args := strings.Join(cmd.Args, " ")
-	if !strings.Contains(args, "--thinking-display summarized") {
+	if !strings.Contains(args, "--thinking-display=summarized") {
 		t.Errorf("Expected --thinking-display summarized in args: %s", args)
 	}
 }
@@ -1163,7 +1163,7 @@ func TestBuildCommand_EffortXhigh(t *testing.T) {
 	}
 	cmd := tr.buildCommand(context.Background())
 	args := strings.Join(cmd.Args, " ")
-	if !strings.Contains(args, "--effort xhigh") {
+	if !strings.Contains(args, "--effort=xhigh") {
 		t.Errorf("Expected --effort xhigh: %s", args)
 	}
 }

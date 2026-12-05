@@ -3,12 +3,15 @@ package transport
 // TransportOptions contains options needed by the transport layer.
 // This is a subset of ClaudeAgentOptions to avoid circular imports.
 type TransportOptions struct {
-	Tools                    []string
-	ToolsPreset              *ToolsPreset
-	AllowedTools             []string
-	SystemPrompt             string
-	SystemPromptPreset       *SystemPromptPreset
-	MCPServers               map[string]interface{}
+	Tools              []string
+	ToolsPreset        *ToolsPreset
+	AllowedTools       []string
+	SystemPrompt       string
+	SystemPromptPreset *SystemPromptPreset
+	MCPServers         map[string]interface{}
+	// MCPConfig is a raw MCP config JSON string or config file path.
+	// It wins over MCPServers when set.
+	MCPConfig                string
 	PermissionMode           string
 	ContinueConversation     bool
 	Resume                   string

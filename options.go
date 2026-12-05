@@ -25,6 +25,11 @@ type ClaudeAgentOptions struct {
 	SystemPromptCustom *SystemPromptCustom
 	// MCPServers configures MCP servers (external or SDK).
 	MCPServers map[string]MCPServerConfig
+	// MCPConfig passes an MCP config JSON string or a config file path
+	// directly to the CLI as --mcp-config. It mirrors Python's
+	// mcp_servers: str | Path form. When set, MCPConfig wins over
+	// MCPServers.
+	MCPConfig string
 	// PermissionMode sets the permission level for tool execution.
 	PermissionMode PermissionMode
 	// ContinueConversation continues an existing conversation.
@@ -202,8 +207,10 @@ type ClaudeAgentOptions struct {
 	// value supplied in Env. A pointer to an empty string sends no
 	// identifier. The value must be valid in an HTTP header.
 	//
-	// Unlike the Python SDK, the Go SDK does not derive a label from an
-	// installed package: Go binaries have no distribution metadata to read.
+	// The Go SDK does not derive a label. Python's derivation is dead code:
+	// it requires Claude Code 999.0.0 or later, no released CLI qualifies,
+	// and current CLIs do not read the derived variable. Set this field
+	// instead when an app label is needed.
 	ClientApp *string
 	// Transport replaces the default subprocess transport. The SDK calls
 	// Connect, Write, ReadMessages, Errors, EndInput, Close and IsReady on
@@ -215,6 +222,10 @@ type ClaudeAgentOptions struct {
 	// declares debug_stderr but never reads it; this field is likewise a
 	// no-op. Use StderrCallback to receive CLI stderr output.
 	DebugStderr interface{}
+	// WarningCallback receives SDK advisories. When nil, advisories go to
+	// the default slog logger. Setting it lets callers route or suppress
+	// advisories, like Python's warnings.filterwarnings with a category.
+	WarningCallback func(CanUseToolShadowedWarning)
 }
 
 // DefaultOptions returns ClaudeAgentOptions with default values.

@@ -5,6 +5,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.190] - 2026-12-05
+
+### Highlights
+
+- Synchronizes the Go SDK with Python SDK **v0.2.190** plus the follow-up
+  transport fix on `main`. `Version` and `CLAUDE_AGENT_SDK_VERSION` are now
+  `0.2.190`. Python's bundled CLI reference moves from 2.1.330 to 2.1.337;
+  the Go SDK does not bundle a CLI.
+
+### Added
+
+- **`ClaudeAgentOptions.MCPConfig`**: passes an MCP config JSON string or a
+  config file path as `--mcp-config`, matching Python's `mcp_servers:
+  str | Path` form. A dash-leading path is attached with `=`. The raw
+  config wins over `MCPServers` when both are set.
+- **Public name parity aliases**: `CanUseTool`, `HookJSONOutput`,
+  `SdkPluginConfig`, `ThinkingConfigAdaptive`, `ThinkingConfigEnabled`,
+  `ThinkingConfigDisabled` and `TERMINAL_TASK_STATUSES`. Constructors
+  `NewThinkingConfigAdaptive`, `NewThinkingConfigEnabled` and
+  `NewThinkingConfigDisabled` set the discriminator and fields.
+- **`CanUseToolShadowedWarning`**: exported advisory type. Set
+  `ClaudeAgentOptions.WarningCallback` to receive or suppress advisories;
+  without it advisories still go to the default slog logger.
+
+### Changed
+
+- **CLI argument binding (Python #1501)**: every value-carrying option now
+  goes to the CLI as one `--flag=value` argument. A value that starts with
+  `-` stays bound to its flag and cannot be read as a separate option.
+  `--settings` and `--mcp-config` keep the two-argument form for CLI
+  compatibility; a dash-leading `--settings` path gets a `./` prefix.
+- **`--continue` with a `SessionStore` (Python #1388)**: when a store has no
+  session to continue, the subprocess starts fresh instead of falling back
+  to a local transcript the store never saw.
+- **Client app derivation is intentionally not ported.** Python gates it on
+  Claude Code 999.0.0, documents that no released CLI qualifies, and current
+  CLIs do not read the derived variable. Set `ClientApp` explicitly instead.
+  The Go SDK still strips inherited derived labels.
+
 ## [0.2.187] - 2026-11-22
 
 ### Highlights

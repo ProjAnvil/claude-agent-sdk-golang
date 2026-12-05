@@ -635,6 +635,10 @@ func convertToTransportOptions(opts *ClaudeAgentOptions) *transport.TransportOpt
 		}
 	}
 
+	// Raw MCP config wins over the structured map, matching Python's
+	// single mcp_servers field.
+	transportOpts.MCPConfig = opts.MCPConfig
+
 	// Convert MCP servers
 	if opts.MCPServers != nil {
 		transportOpts.MCPServers = make(map[string]interface{})

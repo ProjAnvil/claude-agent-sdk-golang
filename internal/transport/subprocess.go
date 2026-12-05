@@ -46,7 +46,9 @@ const (
 	explicitClientAppEnv = "CLAUDE_AGENT_SDK_CLIENT_APP"
 	// derivedClientAppEnv carries a label derived by an outer SDK session.
 	// The Go SDK never derives one and strips any inherited value, so an
-	// outer session's app name is not reused here.
+	// outer session's app name is not reused here. Python keeps its
+	// derivation disabled until Claude Code 999.0.0; no released CLI
+	// qualifies, and current CLIs do not read this variable.
 	derivedClientAppEnv = "CLAUDE_AGENT_SDK_DERIVED_CLIENT_APP"
 	// W3C trace context keys passed to the CLI subprocess.
 	traceParentEnv = "TRACEPARENT"
@@ -875,6 +877,13 @@ func (t *SubprocessTransport) buildSettingsValue() (string, error) {
 	return string(merged), nil
 }
 
+// attachedValue returns flag=value. A value that begins with "-" stays bound
+// to its flag, so the CLI cannot parse it as a separate option
+// (Python SDK #1501).
+func attachedValue(flag, value string) string {
+	return flag + "=" + value
+}
+
 // buildCommandChecked is buildCommand with an error for unloadable settings.
 func (t *SubprocessTransport) buildCommandChecked(ctx context.Context) (*exec.Cmd, error) {
 	settingsValue, err := t.buildSettingsValue()
@@ -894,12 +903,9 @@ func (t *SubprocessTransport) buildCommandChecked(ctx context.Context) (*exec.Cm
 
 	// System prompt. Precedence: file > custom > plain string > preset
 	// append. Snapshot is not a CLI flag — it only travels in the
-	// initialize request. The value-carrying forms use --flag=value so a
-	// dash-leading value can never be parsed as a separate CLI flag (the
-	// same injection the --resume/--session-id handling below closes);
-	// --system-prompt-file follows the repo's hardening policy even though
-	// Python passes it as two tokens (the CLI declares it with a required
-	// value there, but the equals form always binds and costs nothing).
+	// initialize request. All value-carrying options use --flag=value so a
+	// dash-leading value can never be parsed as a separate CLI flag
+	// (Python SDK #1501).
 	if t.options.SystemPromptFile != nil && t.options.SystemPromptFile.Path != "" {
 		args = append(args, "--system-prompt-file="+t.options.SystemPromptFile.Path)
 	} else if t.options.SystemPromptCustom != nil {
@@ -914,9 +920,9 @@ func (t *SubprocessTransport) buildCommandChecked(ctx context.Context) (*exec.Cm
 
 	// Tools
 	if len(t.options.Tools) > 0 {
-		args = append(args, "--tools", strings.Join(t.options.Tools, ","))
+		args = append(args, attachedValue("--tools", strings.Join(t.options.Tools, ",")))
 	} else if t.options.ToolsPreset != nil {
-		args = append(args, "--tools", "default")
+		args = append(args, attachedValue("--tools", "default"))
 	}
 
 	// Apply skills defaults: merges skills into allowed_tools and
@@ -924,46 +930,51 @@ func (t *SubprocessTransport) buildCommandChecked(ctx context.Context) (*exec.Cm
 	effectiveAllowedTools, effectiveSettingSources, effectiveSettingSourcesSet := t.applySkillsDefaults()
 
 	if len(effectiveAllowedTools) > 0 {
-		args = append(args, "--allowedTools", strings.Join(effectiveAllowedTools, ","))
+		args = append(args, attachedValue("--allowedTools", strings.Join(effectiveAllowedTools, ",")))
 	}
 
 	if t.options.MaxTurns > 0 {
-		args = append(args, "--max-turns", strconv.Itoa(t.options.MaxTurns))
+		args = append(args, attachedValue("--max-turns", strconv.Itoa(t.options.MaxTurns)))
 	}
 
 	if t.options.MaxBudgetUSD > 0 {
-		args = append(args, "--max-budget-usd", fmt.Sprintf("%.6f", t.options.MaxBudgetUSD))
+		args = append(args, attachedValue("--max-budget-usd", fmt.Sprintf("%.6f", t.options.MaxBudgetUSD)))
 	}
 
 	if len(t.options.DisallowedTools) > 0 {
-		args = append(args, "--disallowedTools", strings.Join(t.options.DisallowedTools, ","))
+		args = append(args, attachedValue("--disallowedTools", strings.Join(t.options.DisallowedTools, ",")))
 	}
 
 	if t.options.TaskBudget != nil {
-		args = append(args, "--task-budget", strconv.Itoa(*t.options.TaskBudget))
+		args = append(args, attachedValue("--task-budget", strconv.Itoa(*t.options.TaskBudget)))
 	}
 
 	if t.options.Model != "" {
-		args = append(args, "--model", t.options.Model)
+		args = append(args, attachedValue("--model", t.options.Model))
 	}
 
 	if t.options.FallbackModel != "" {
-		args = append(args, "--fallback-model", t.options.FallbackModel)
+		args = append(args, attachedValue("--fallback-model", t.options.FallbackModel))
 	}
 
 	if len(t.options.Betas) > 0 {
-		args = append(args, "--betas", strings.Join(t.options.Betas, ","))
+		args = append(args, attachedValue("--betas", strings.Join(t.options.Betas, ",")))
 	}
 
 	if t.options.PermissionPromptToolName != "" {
-		args = append(args, "--permission-prompt-tool", t.options.PermissionPromptToolName)
+		args = append(args, attachedValue("--permission-prompt-tool", t.options.PermissionPromptToolName))
 	}
 
 	if t.options.PermissionMode != "" {
-		args = append(args, "--permission-mode", t.options.PermissionMode)
+		args = append(args, attachedValue("--permission-mode", t.options.PermissionMode))
 	}
 
-	if t.options.ContinueConversation {
+	// With a SessionStore, the store decides what to continue: a session it
+	// had was already rewritten to --resume before spawn. If --continue is
+	// still set here, the store had nothing to continue, so start fresh
+	// instead of picking up a local transcript the store never saw
+	// (Python SDK #1388).
+	if t.options.ContinueConversation && t.options.SessionStore == nil {
 		args = append(args, "--continue")
 	}
 
@@ -981,15 +992,31 @@ func (t *SubprocessTransport) buildCommandChecked(ctx context.Context) (*exec.Cm
 	}
 
 	if settingsValue != "" {
+		// Two arguments: Claude Code 2.0.69 and earlier ignore
+		// "--settings=<value>". A value starting with "-" can only be a
+		// file path, so "./" keeps the same file and stops it being read
+		// as an option (Python SDK #1501).
+		if strings.HasPrefix(settingsValue, "-") {
+			settingsValue = "./" + settingsValue
+		}
 		args = append(args, "--settings", settingsValue)
 	}
 
 	for _, dir := range t.options.AddDirs {
-		args = append(args, "--add-dir", dir)
+		args = append(args, attachedValue("--add-dir", dir))
 	}
 
-	// MCP servers
-	if len(t.options.MCPServers) > 0 {
+	// MCP servers. A raw config wins over the structured map, matching
+	// Python's single mcp_servers field. The value stays a second argument,
+	// except when it begins with "-" and would be read as a separate flag
+	// (Python SDK #1501).
+	if t.options.MCPConfig != "" {
+		if strings.HasPrefix(t.options.MCPConfig, "-") {
+			args = append(args, attachedValue("--mcp-config", t.options.MCPConfig))
+		} else {
+			args = append(args, "--mcp-config", t.options.MCPConfig)
+		}
+	} else if len(t.options.MCPServers) > 0 {
 		mcpConfig := t.buildMCPConfig()
 		if mcpConfig != "" {
 			args = append(args, "--mcp-config", mcpConfig)
@@ -1020,7 +1047,7 @@ func (t *SubprocessTransport) buildCommandChecked(ctx context.Context) (*exec.Cm
 	// Agents
 	if len(t.options.Agents) > 0 {
 		agentsJSON, _ := json.Marshal(t.options.Agents)
-		args = append(args, "--agents", string(agentsJSON))
+		args = append(args, attachedValue("--agents", string(agentsJSON)))
 	}
 
 	// Setting sources — use `=` format so an empty value round-trips correctly.
@@ -1033,7 +1060,7 @@ func (t *SubprocessTransport) buildCommandChecked(ctx context.Context) (*exec.Cm
 	// Plugins
 	for _, plugin := range t.options.Plugins {
 		if plugin.Type == "local" {
-			args = append(args, "--plugin-dir", plugin.Path)
+			args = append(args, attachedValue("--plugin-dir", plugin.Path))
 		}
 	}
 
@@ -1059,19 +1086,19 @@ func (t *SubprocessTransport) buildCommandChecked(ctx context.Context) (*exec.Cm
 	if t.options.Thinking != nil {
 		switch t.options.Thinking.Type {
 		case "adaptive":
-			args = append(args, "--thinking", "adaptive")
+			args = append(args, attachedValue("--thinking", "adaptive"))
 		case "enabled":
-			args = append(args, "--max-thinking-tokens", strconv.Itoa(t.options.Thinking.BudgetTokens))
+			args = append(args, attachedValue("--max-thinking-tokens", strconv.Itoa(t.options.Thinking.BudgetTokens)))
 		case "disabled":
-			args = append(args, "--thinking", "disabled")
+			args = append(args, attachedValue("--thinking", "disabled"))
 		}
 		// --thinking-display is valid only when thinking is active.
 		if t.options.Thinking.Type != "disabled" && t.options.Thinking.Display != "" {
-			args = append(args, "--thinking-display", t.options.Thinking.Display)
+			args = append(args, attachedValue("--thinking-display", t.options.Thinking.Display))
 		}
 	} else if t.options.MaxThinkingTokens > 0 {
 		// Fallback for deprecated option
-		args = append(args, "--max-thinking-tokens", strconv.Itoa(t.options.MaxThinkingTokens))
+		args = append(args, attachedValue("--max-thinking-tokens", strconv.Itoa(t.options.MaxThinkingTokens)))
 	}
 
 	// Session mirror — enable when a SessionStore is configured.
@@ -1094,7 +1121,7 @@ func (t *SubprocessTransport) buildCommandChecked(ctx context.Context) (*exec.Cm
 
 	// Effort
 	if t.options.Effort != "" {
-		args = append(args, "--effort", t.options.Effort)
+		args = append(args, attachedValue("--effort", t.options.Effort))
 	}
 
 	// Output format (JSON schema)
@@ -1102,7 +1129,7 @@ func (t *SubprocessTransport) buildCommandChecked(ctx context.Context) (*exec.Cm
 		if t.options.OutputFormat["type"] == "json_schema" {
 			if schema, ok := t.options.OutputFormat["schema"]; ok {
 				schemaJSON, _ := json.Marshal(schema)
-				args = append(args, "--json-schema", string(schemaJSON))
+				args = append(args, attachedValue("--json-schema", string(schemaJSON)))
 			}
 		}
 	}

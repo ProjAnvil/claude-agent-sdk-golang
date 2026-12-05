@@ -276,3 +276,11 @@ func TestOptionsIncludeHookEventsDefault(t *testing.T) {
 		t.Error("Expected IncludeHookEvents to be false by default")
 	}
 }
+
+func TestConvertToTransportOptionsRawMCPConfig(t *testing.T) {
+	raw := `{"mcpServers":{"server":{"type":"stdio","command":"/bin/server"}}}`
+	to := convertToTransportOptions(&ClaudeAgentOptions{MCPConfig: raw})
+	if to.MCPConfig != raw {
+		t.Errorf("transport MCPConfig = %q, want %q", to.MCPConfig, raw)
+	}
+}

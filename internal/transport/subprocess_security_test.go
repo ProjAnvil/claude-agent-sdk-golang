@@ -650,15 +650,9 @@ func TestValidateSkillsOptions_Acceptance(t *testing.T) {
 
 		transport := newTestTransport(t, &TransportOptions{Skills: []string{name}})
 		args := transport.buildCommand(context.Background()).Args[1:]
-		idx := -1
-		for i, a := range args {
-			if a == "--allowedTools" {
-				idx = i
-				break
-			}
-		}
-		if idx < 0 || idx+1 >= len(args) || args[idx+1] != "Skill("+name+")" {
-			t.Errorf("Expected --allowedTools Skill(%s), got: %v", name, args)
+		want := "--allowedTools=Skill(" + name + ")"
+		if !containsToken(args, want) {
+			t.Errorf("Expected %s, got: %v", want, args)
 		}
 	}
 }

@@ -176,8 +176,8 @@ func TestBuildCommand_ThinkingPrecedence(t *testing.T) {
 	cmd := transport.buildCommand(context.Background())
 	args := strings.Join(cmd.Args[1:], " ")
 
-	if !strings.Contains(args, "--thinking adaptive") {
-		t.Errorf("Expected --thinking adaptive in args: %s", args)
+	if !strings.Contains(args, "--thinking=adaptive") {
+		t.Errorf("Expected --thinking=adaptive in args: %s", args)
 	}
 	if strings.Contains(args, "--max-thinking-tokens") {
 		t.Errorf("Expected --max-thinking-tokens to be absent when thinking is set: %s", args)
